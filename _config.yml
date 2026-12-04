@@ -8,6 +8,7 @@ permalink: /blog/:year/:title/
 markdown: kramdown
 exclude:
   - README.md
+  - estudio/CLAUDE.md
 defaults:
   - scope:
       path: ""
