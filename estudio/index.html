@@ -33,6 +33,8 @@ a{color:inherit}
 .bar{display:flex;align-items:center;gap:10px}
 .flor{position:absolute;right:-18px;top:-14px;width:170px;height:170px;opacity:.55;pointer-events:none}.flor2{position:absolute;left:38%;bottom:-26px;width:80px;height:80px;opacity:.35;pointer-events:none}.top .wrap{position:relative}
 .paso{margin-top:6px}.paso h2{display:flex;align-items:center;gap:10px}.num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font:700 15px Nunito,sans-serif}.sub{margin:-4px 0 10px 40px}.row .dom{margin-top:8px}
+.ahora{margin:18px 0 4px;padding:16px 18px;border-radius:22px;background:var(--blue);color:#fff;box-shadow:0 10px 24px light-dark(rgba(196,120,141,.35),rgba(0,0,0,.4))}.ahora .k,.ahora .s{color:rgba(255,255,255,.85)}.ahora .t{font:600 20px/1.25 Fraunces,serif;margin:4px 0}.ahora.fin{background:var(--ok)}
+.manana{margin-top:22px;padding:14px 16px;border-radius:20px;border:2px dashed var(--line);cursor:pointer}
 .frase{font:500 italic 15px Fraunces,serif;color:var(--coral);margin:6px 0 0}
 .brand{font:600 italic 20px Fraunces,serif;flex:1}
 .chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 11px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--blue2);color:var(--blue)}
@@ -221,6 +223,13 @@ function rHoy(){
   const bl=k=>{const x=bloques(P).find(y=>y[0]===k);if(!x||nada(x[2]))return '';const on=b[k]||(P&&P.hecho);return item(on,'bl',k,x[1],x[2])};
   if(!P)return '<p class="empty" style="margin-top:20px">Este día no está en tu plan.</p>';
   if(nada(P.man)&&!X.tests.length&&!X.rep.length)o+='<div class="msg">Hoy toca descansar ♥ Recarga pilas.</div>';
+  const pend=[];bloques(P).forEach(([k,l,x])=>{if(!nada(x)&&!(b[k]||P.hecho)&&k!=='e')pend.push([l,x])});
+  X.rec.forEach(r=>{if(!((days[r.g]||{}).bloques||{})[r.bk])pend.push(['Recupera',r.x])});
+  X.tests.forEach(t=>{if(!tDone(t))pend.push(['Test · '+t.donde,t.test])});
+  X.rep.forEach(({r})=>{if(!rDoneOn(r,sel))pend.push(['Repaso',r.tema])});
+  const en0=bloques(P).find(y=>y[0]==='e');if(en0&&!nada(en0[2])&&!(b.e||P.hecho))pend.push(['Entreno',en0[2]]);
+  if(pend.length)o+='<div class="ahora"><div class="k">Ahora toca'+(pend.length>1?' · luego te quedan '+(pend.length-1):'')+'</div><div class="t">'+esc(pend[0][1])+'</div><div class="s">'+esc(pend[0][0])+'</div></div>';
+  else if(P.hObj>0)o+='<div class="ahora fin"><div class="t">¡Lo has hecho todo! ♥</div><div class="s">Apunta tus horas y pulsa Cerrar el día.</div></div>';
   const est=bl('m')+bl('t');if(est)o+=paso(++n,'Estudia','Lo que toca según la academia'+(P.tema&&!/^Según/.test(P.tema)?': '+esc(P.tema):''),est);
   if(X.rec.length)o+=paso(++n,'Recupera lo que quedó pendiente','De días que no marcaste. Si ya lo hiciste, márcalo y listo.'+(X.recMas?' (y '+X.recMas+' más en los próximos días)':''),X.rec.map(r=>item(false,'recb',r.g+'|'+r.bk,'Era del '+esc(largo(r.g)),r.x,'',null,true)).join(''));
   if(X.tests.length)o+=paso(++n,'Haz los tests de la plataforma','Campus de la academia. Apunta la nota al terminar.',X.tests.map(testRow).join(''));
@@ -232,6 +241,7 @@ function rHoy(){
   o+='<h2>Horas que has estudiado</h2><div class="step"><button class="btn" data-act="h" data-v="-0.5" aria-label="Menos media hora">−</button><b>'+esc(num(h))+' h</b><button class="btn" data-act="h" data-v="0.5" aria-label="Más media hora">+</button></div>';
   o+='<h2>Notas del día</h2><textarea id="notas" placeholder="Cómo ha ido, dudas para la academia, qué te ha costado…">'+esc(X.d.notas||'')+'</textarea>';
   o+='<button class="btn big" data-act="cerrar">'+(X.d.cerrado?'Volver a enviar el registro':'✿ Cerrar el día')+'</button><p class="s" style="text-align:center">Lo que no hayas hecho se recoloca solo en los próximos días.</p>';
+  const M=S.plan.find(r=>r.fecha===addD(sel,1));if(M){const XM=delDia(addD(sel,1));o+='<div class="manana" data-act="next"><div class="k">Mañana · '+esc(largo(M.fecha))+'</div><div class="t">'+esc(nada(M.man)?'Descanso':M.man)+'</div><div class="s">'+XM.tests.length+' tests · '+XM.rep.length+' repasos · '+esc(num(M.hObj))+' h</div></div>'}
   return o;
 }
 function weekStart(f){const d=parse(f);return addD(f,-((d.getDay()+6)%7))}
