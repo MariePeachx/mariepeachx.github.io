@@ -1,15 +1,9 @@
 # App de estudio · Auxiliar Administrativo del Estado
 
-App web (PWA, sin compilar) en `mariepeachx.github.io/estudio/`. Lo que marca la usuaria se guarda en su móvil (localStorage, clave `estudio-age-v1`); los archivos de `data/` son el contenido.
+App web instalable (PWA, sin compilar) en `mariepeachx.github.io/estudio/`. Es la versión para el móvil de la app "Opo · Estudio" de claude.ai. La web es pública: no pongas correos, nombres completos ni datos personales.
 
-- `data/plan.js`: plan diario. Diciembre de 2026 va día a día en `PLAN_FIJO`; desde enero se genera con el patrón de la hoja "Plan Auxiliar Administrativo del Estado" (Claude Sheet https://claude.ai/artifact/BFyh7Z5cWMoaDBNPBs3eJi). Para meter el calendario de un mes de la academia, añade sus días a `PLAN_FIJO` con el mismo formato. `EXAMEN` es la fecha estimada.
-- `data/academia.js`: `TESTS_ACADEMIA` (lo de Materiales y Test Online del campus), `NOVEDADES` (avisos del campus) y `CONVOCATORIA`.
-- `data/temario.js`: los 28 temas oficiales con resumen y preguntas de 3 opciones `[enunciado, [a,b,c], correcta, explicación]`.
-
-## Actualizar las novedades de la academia
-
-1. En Gmail busca `from:noreply@academiajesusayala.com newer_than:3d` (asuntos "Nuevo aviso de material: …" y "421_auxiliar _estado: …").
-2. Por cada aviso que no esté ya en `NOVEDADES` (mira los `id`), añade arriba una entrada `{ id: "n-AAAA-MM-DD-palabra", fecha, tipo: "material" | "convocatoria" | "noticia", titulo, donde, url }`. Nunca cambies un `id` que ya exista: es lo que marca "visto" en el móvil.
-3. Si es material nuevo con tests, añade cada test a `TESTS_ACADEMIA` con la fecha en que toque hacerlo según el plan (el siguiente día de estudio sin clase), su sitio en el campus y nota vacía.
-4. Sube la versión de `CACHE` en `sw.js` (estudio-v1 → v2…) para que el móvil coja los datos nuevos.
-5. Commit en `main` y push. No incluyas correos, nombres completos ni datos personales: la web es pública.
+- `index.html`: toda la app (Hoy, Semana, Tests, Repasos, Progreso). Lo que marca la usuaria se guarda en su móvil (localStorage, clave `opo-estudio-v2`; su correo en `opo-correo`). "Cerrar el día" abre su app de correo con el asunto `[OPO-REGISTRO] AAAA-MM-DD` y el registro; la tarea de las 21:25 lo lee y lo pasa a la hoja.
+- `data/hoja.json`: copia del plan, los tests y los repasos de la hoja de seguimiento (Claude Sheet https://claude.ai/artifact/BFyh7Z5cWMoaDBNPBs3eJi). Para actualizarla, lee la hoja ("Plan diario" desde el 08/12/2026, "Tests academia", "Temas y repasos") y regenera el JSON con los mismos campos; pon la hora en `generado` (AAAA-MM-DDTHH:MM, hora de Madrid).
+- Al cambiar archivos, sube la versión de `CACHE` en `sw.js` (opo-v2 → opo-v3…).
+- `antigua/`: la primera versión (con temario y preguntas), que se sigue pudiendo abrir.
+- Commit en `main` y push.
