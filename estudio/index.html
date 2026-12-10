@@ -32,6 +32,7 @@ a{color:inherit}
 .top{position:relative;overflow:hidden;background:var(--band);color:var(--ink);border-radius:0 0 28px 28px;padding:calc(14px + env(safe-area-inset-top)) 0 22px}
 .bar{display:flex;align-items:center;gap:10px}
 .flor{position:absolute;right:-18px;top:-14px;width:170px;height:170px;opacity:.55;pointer-events:none}.flor2{position:absolute;left:38%;bottom:-26px;width:80px;height:80px;opacity:.35;pointer-events:none}.top .wrap{position:relative}
+.paso{margin-top:6px}.paso h2{display:flex;align-items:center;gap:10px}.num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font:700 15px Nunito,sans-serif}.sub{margin:-4px 0 10px 40px}.row .dom{margin-top:8px}
 .frase{font:500 italic 15px Fraunces,serif;color:var(--coral);margin:6px 0 0}
 .brand{font:600 italic 20px Fraunces,serif;flex:1}
 .chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 11px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--blue2);color:var(--blue)}
@@ -169,33 +170,68 @@ function edit(f,fn,quiet){
   if(!quiet)render();
 }
 // vistas
+// reparto: lo atrasado se recoloca solo en los próximos días; repasos por la curva del olvido
+const INT=[1,3,7,14,30,60];let ASIG={};
+const esClase=p=>!!p&&/^CLASE/i.test(p.man||'');
+function reparto(){
+  const hoy=today(),asig={},carga={};
+  S.tests.forEach(t=>{if(t.fecha>=hoy&&!tDone(t))carga[t.fecha]=(carga[t.fecha]||0)+1});
+  const atr=S.tests.filter(t=>t.fecha&&t.fecha>=INICIO&&t.fecha<hoy&&!tDone(t));
+  let f=hoy,i=0,g=0;
+  while(i<atr.length&&g++<90){const p=S.plan.find(r=>r.fecha===f),cap=!p||p.hObj<=0?0:esClase(p)?2:5;
+    while(i<atr.length&&(carga[f]||0)<cap){asig[atr[i].key]=f;carga[f]=(carga[f]||0)+1;i++}f=addD(f,1)}
+  return asig;
+}
+const tDia=t=>tDone(t)?t.fecha:(ASIG[t.key]||t.fecha);
+function temaSt(r,antes){let u=r.ultimo,paso=+r.paso||1,dom=r.dominio,prox=r.proximo;
+  for(const f of Object.keys(days).sort()){if(f>=antes)break;const m=days[f]&&days[f].repasos&&days[f].repasos[r.key];
+    if(!m||!m.hecho||(u&&f<=u))continue;const d=m.dominio||dom;paso=(u||prox)?((!m.dominio||d>=3)?Math.min(paso+1,6):1):1;u=f;dom=d;prox=addD(f,INT[paso-1])}
+  return{ultimo:u,paso,dominio:dom,proximo:prox}}
+const bloques=p=>p?[['m','Mañana',p.man],['t','Tarde',p.tar],['e','Entrenamiento',p.ent]].filter(x=>x[2]&&x[2]!=='—'&&!/^tarde libre$/i.test(x[2])):[];
+const nada=x=>/^(descanso|—|-)/i.test(x||'');
+function delDia(f){
+  const p=S.plan.find(r=>r.fecha===f),d=days[f]||{};
+  const tests=S.tests.filter(t=>tDia(t)===f);
+  let rep=S.temas.map(r=>({r,st:temaSt(r,f)})).filter(x=>(x.st.proximo&&x.st.proximo<=f)||rDoneOn(x.r,f)).sort((a,b)=>(a.st.proximo||'')<(b.st.proximo||'')?-1:1);
+  const nd=rep.filter(x=>!rDoneOn(x.r,f)),extraRep=Math.max(0,nd.length-4),fuera=new Set(nd.slice(4));rep=rep.filter(x=>!fuera.has(x));
+  const rec=[];
+  if(f===today())for(let k=7;k>=1;k--){const g=addD(f,-k);if(g<INICIO)continue;const q=S.plan.find(r=>r.fecha===g),dd=days[g]||{};if(!q||q.hecho)continue;
+    for(const[bk,l,x] of bloques(q)){if(bk==='e'||esClase({man:x})||nada(x)||(dd.bloques||{})[bk])continue;rec.push({g,bk,l,x})}}
+  return{p,d,tests,rep,extraRep,rec:rec.slice(0,2),recMas:Math.max(0,rec.length-2)};
+}
 function head(){
   const ex=isDate(S.examen)?Math.round((parse(S.examen)-parse(today()))/864e5):null;
   $('#cuenta').textContent=ex!=null?ex+' días al examen':'Examen';
-  if(view!=='hoy'){$('#head').innerHTML='<div class="nav" style="margin-top:14px"><h1>'+({semana:'Tu semana',tests:'Tests de la academia',repasos:'Repasos',progreso:'Cómo vas'}[view])+'</h1></div><p class="tema">Desde que empezaste de cero, el 8 de diciembre</p>';return}
-  const p=S.plan.find(r=>r.fecha===sel),d=days[sel]||{},b=d.bloques||{};
-  const bl=bloques(p),th=S.tests.filter(t=>t.fecha===sel);
-  const tot=bl.length+th.length,dn=bl.filter(x=>b[x[0]]||(p&&p.hecho)).length+th.filter(tDone).length;
-  const h=d.horas!=null?d.horas:(p&&p.hReal)||0,C=2*Math.PI*62,fr=tot?dn/tot:0;
+  if(view!=='hoy'){$('#head').innerHTML='<div class="nav" style="margin-top:14px"><h1>'+({semana:'Tu semana',tests:'Tests de la plataforma',repasos:'Repasos',progreso:'Cómo vas'}[view])+'</h1></div><p class="tema">Desde que empezaste de cero, el 8 de diciembre</p>';return}
+  const X=delDia(sel),b=X.d.bloques||{},bl=bloques(X.p).filter(x=>!nada(x[2]));
+  const it=[...bl.map(x=>b[x[0]]||(X.p&&X.p.hecho)),...X.tests.map(tDone),...X.rep.map(x=>rDoneOn(x.r,sel)),...X.rec.map(x=>!!((days[x.g]||{}).bloques||{})[x.bk])];
+  const tot=it.length,dn=it.filter(Boolean).length;
+  const h=X.d.horas!=null?X.d.horas:(X.p&&X.p.hReal)||0,C=2*Math.PI*62,fr=tot?dn/tot:0;
   $('#head').innerHTML='<div class="hero"><div><div class="nav"><button class="ib" data-act="prev" aria-label="Día anterior">‹</button><h1>'+esc(sel===today()?'Hoy':largo(sel))+'</h1><button class="ib" data-act="next" aria-label="Día siguiente">›</button></div>'
-   +'<p class="frase">'+esc(frase(sel))+'</p><p class="tema">'+esc(sel===today()?largo(sel)+' · ':'')+esc(p?p.tema:'Este día no está en la hoja')+'</p>'
-   +(d.cerrado?'<span class="chip" style="margin-top:8px">Día cerrado y enviado</span>':p&&p.hecho?'<span class="chip" style="margin-top:8px">Marcado en la hoja</span>':'')+'</div>'
-   +'<div class="ring"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" style="stroke:var(--card)" stroke-width="12"/><circle cx="75" cy="75" r="62" fill="none" style="stroke:var(--blue)" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+(C*fr)+' '+C+'"/></svg><b>'+esc(num(h))+' h<small>de '+esc(num(p?p.hObj:0))+' h · '+dn+'/'+tot+'</small></b></div></div>';
+   +'<p class="frase">'+esc(frase(sel))+'</p><p class="tema">'+esc(sel===today()?largo(sel)+' · ':'')+(tot?esc(tot+' cosas que hacer · '+num(X.p?X.p.hObj:0)+' h'):esc(X.p?'Día libre':'Este día no está en el plan'))+'</p>'
+   +(X.d.cerrado?'<span class="chip" style="margin-top:8px">Día cerrado ♥</span>':X.p&&X.p.hecho?'<span class="chip" style="margin-top:8px">Marcado en la hoja</span>':'')+'</div>'
+   +'<div class="ring"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" style="stroke:var(--card)" stroke-width="12"/><circle cx="75" cy="75" r="62" fill="none" style="stroke:var(--blue)" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+(C*fr)+' '+C+'"/></svg><b>'+dn+'/'+tot+'<small>hecho · '+esc(num(h))+' h</small></b></div></div>';
 }
-const bloques=p=>p?[['m','Mañana',p.man],['t','Tarde',p.tar],['e','Entrenamiento',p.ent]].filter(x=>x[2]&&x[2]!=='—'):[];
-function testRow(t,late){const m=tMark(t)||{},on=tDone(t);return '<div class="row'+(on?' done':'')+'"><button class="ck'+(on?' on':'')+'" data-act="test" data-k="'+esc(t.key)+'" aria-label="Hecho"></button><div><div class="k'+(late?' late':'')+'">'+esc(t.materia)+(late&&t.fecha?' · era el '+esc(corto(t.fecha)):'')+'</div><div class="t">'+esc(t.test)+'</div><div class="s">'+esc(t.donde)+'</div></div><input class="nota" data-nota="'+esc(t.key)+'" placeholder="Nota" value="'+esc(t.nota||m.nota||'')+'"'+(t.nota?' disabled':'')+' aria-label="Nota"></div>'}
+function item(on,act,k,tag,tit,sub,extra,late){return '<div class="row'+(on?' done':'')+'"><button class="ck'+(on?' on':'')+'" data-act="'+act+'" data-k="'+esc(k)+'" aria-label="Hecho"></button><div><div class="k'+(late?' late':'')+'">'+tag+'</div><div class="t">'+esc(tit)+'</div>'+(sub?'<div class="s">'+sub+'</div>':'')+'</div>'+(extra||'<span></span>')+'</div>'}
+function testRow(t){const m=tMark(t)||{},on=tDone(t),mov=!on&&ASIG[t.key]&&t.fecha!==ASIG[t.key];
+  return item(on,'test',t.key,esc(t.materia)+(mov?' · <span class="late">recolocado, era del '+esc(corto(t.fecha))+'</span>':''),t.test,'Dónde: '+esc(t.donde),'<input class="nota" data-nota="'+esc(t.key)+'" placeholder="Nota" value="'+esc(t.nota||m.nota||'')+'"'+(t.nota?' disabled':'')+' aria-label="Nota">')}
+function paso(n,t,sub,body){return '<section class="paso"><h2><span class="num">'+n+'</span>'+t+'</h2>'+(sub?'<p class="s sub">'+sub+'</p>':'')+'<div class="list">'+body+'</div></section>'}
 function rHoy(){
-  const p=S.plan.find(r=>r.fecha===sel),d=days[sel]||{},b=d.bloques||{};
-  const th=S.tests.filter(t=>t.fecha===sel),atr=S.tests.filter(t=>t.fecha&&t.fecha>=INICIO&&t.fecha<sel&&!tDone(t));
-  const rep=S.temas.filter(r=>r.proximo&&r.proximo<=sel);
-  const h=d.horas!=null?d.horas:(p&&p.hReal)||0;
-  let o='<h2>Bloques</h2><div class="list">'+(bloques(p).map(([k,l,x])=>{const on=b[k]||(p&&p.hecho);return '<div class="row'+(on?' done':'')+'"><button class="ck'+(on?' on':'')+'" data-act="bl" data-k="'+k+'" aria-label="Hecho"></button><div><div class="k">'+l+'</div><div class="t">'+esc(x)+'</div></div><span></span></div>'}).join('')||'<p class="empty">No hay bloques para este día en la hoja.</p>')+'</div>';
-  o+='<h2>Horas reales</h2><div class="step"><button class="btn" data-act="h" data-v="-0.5" aria-label="Menos media hora">−</button><b>'+esc(num(h))+' h</b><button class="btn" data-act="h" data-v="0.5" aria-label="Más media hora">+</button></div>';
-  o+='<h2>Tests de hoy</h2><div class="list">'+(th.map(t=>testRow(t)).join('')||'<p class="empty">Ningún test de la academia previsto para este día.</p>')+'</div>';
-  if(atr.length)o+='<h2 class="late">Atrasados ('+atr.length+')</h2><div class="list">'+atr.map(t=>testRow(t,true)).join('')+'</div>';
-  o+='<h2>Repasos que tocan</h2><div class="list">'+(rep.map(r=>{const m=(d.repasos||{})[r.key]||{},on=!!m.hecho,dm=m.dominio||r.dominio;return '<div class="row'+(on?' done':'')+'"><button class="ck'+(on?' on':'')+'" data-act="rep" data-k="'+esc(r.key)+'" aria-label="Repasado"></button><div><div class="k'+(r.proximo<sel?' late':'')+'">'+(r.proximo<sel?'Tocaba el '+esc(corto(r.proximo)):'Toca hoy')+' · paso '+esc(r.paso||1)+'</div><div class="t">'+esc(r.tema)+'</div><div class="dom" aria-label="Dominio">'+[1,2,3,4,5].map(v=>'<button class="'+(v===dm?'on':'')+'" data-act="dom" data-k="'+esc(r.key)+'" data-v="'+v+'">'+v+'</button>').join('')+'</div></div><a class="lnk" href="'+PLAZA+'">Preguntas ›</a></div>'}).join('')||'<p class="empty">Hoy no te toca ningún repaso. ¡Aprovecha para adelantar!</p>')+'</div>';
-  o+='<h2>Notas del día</h2><textarea id="notas" placeholder="Cómo ha ido, dudas para la academia, qué te ha costado…">'+esc(d.notas||'')+'</textarea>';
-  o+='<button class="btn big" data-act="cerrar">'+(d.cerrado?'Volver a enviar el registro':'✿ Cerrar el día')+'</button><p class="s" style="text-align:center">Te manda el resumen a tu correo; esta noche lo paso a la hoja y recoloco lo pendiente.</p>';
+  const X=delDia(sel),b=X.d.bloques||{},P=X.p;let n=0,o='';
+  const bl=k=>{const x=bloques(P).find(y=>y[0]===k);if(!x||nada(x[2]))return '';const on=b[k]||(P&&P.hecho);return item(on,'bl',k,x[1],x[2])};
+  if(!P)return '<p class="empty" style="margin-top:20px">Este día no está en tu plan.</p>';
+  if(nada(P.man)&&!X.tests.length&&!X.rep.length)o+='<div class="msg">Hoy toca descansar ♥ Recarga pilas.</div>';
+  const est=bl('m')+bl('t');if(est)o+=paso(++n,'Estudia','Lo que toca según la academia'+(P.tema&&!/^Según/.test(P.tema)?': '+esc(P.tema):''),est);
+  if(X.rec.length)o+=paso(++n,'Recupera lo que quedó pendiente','De días que no marcaste. Si ya lo hiciste, márcalo y listo.'+(X.recMas?' (y '+X.recMas+' más en los próximos días)':''),X.rec.map(r=>item(false,'recb',r.g+'|'+r.bk,'Era del '+esc(largo(r.g)),r.x,'',null,true)).join(''));
+  if(X.tests.length)o+=paso(++n,'Haz los tests de la plataforma','Campus de la academia. Apunta la nota al terminar.',X.tests.map(testRow).join(''));
+  if(X.rep.length)o+=paso(++n,'Repasa (curva del olvido)','Toca repasar para no olvidarlo. Al acabar, marca qué tal lo dominas (1 poco, 5 perfecto) y te digo cuándo vuelve.'+(X.extraRep?' Hay '+X.extraRep+' más que pasan a mañana.':''),X.rep.map(({r,st})=>{const on=rDoneOn(r,sel),m=((X.d.repasos||{})[r.key])||{},dm=m.dominio||st.dominio;
+    const nx=on?temaSt(r,addD(sel,1)).proximo:null;
+    return item(on,'rep',r.key,(st.proximo<sel?'<span class="late">Tocaba el '+esc(corto(st.proximo))+'</span>':'Toca hoy')+' · repaso '+esc(st.paso)+' de 6',r.tema,(on&&nx?'Próximo repaso: '+esc(largo(nx))+' · ':'')+'<a class="lnk" href="'+PLAZA+'">Preguntas ›</a><span class="dom" aria-label="Dominio">'+[1,2,3,4,5].map(v=>'<button class="'+(v===dm?'on':'')+'" data-act="dom" data-k="'+esc(r.key)+'" data-v="'+v+'">'+v+'</button>').join('')+'</span>')}).join(''));
+  const en=bl('e');if(en)o+=paso(++n,'Entreno','Lo último del día',en);
+  const h=X.d.horas!=null?X.d.horas:(P.hReal)||0;
+  o+='<h2>Horas que has estudiado</h2><div class="step"><button class="btn" data-act="h" data-v="-0.5" aria-label="Menos media hora">−</button><b>'+esc(num(h))+' h</b><button class="btn" data-act="h" data-v="0.5" aria-label="Más media hora">+</button></div>';
+  o+='<h2>Notas del día</h2><textarea id="notas" placeholder="Cómo ha ido, dudas para la academia, qué te ha costado…">'+esc(X.d.notas||'')+'</textarea>';
+  o+='<button class="btn big" data-act="cerrar">'+(X.d.cerrado?'Volver a enviar el registro':'✿ Cerrar el día')+'</button><p class="s" style="text-align:center">Lo que no hayas hecho se recoloca solo en los próximos días.</p>';
   return o;
 }
 function weekStart(f){const d=parse(f);return addD(f,-((d.getDay()+6)%7))}
@@ -203,21 +239,22 @@ function rSemana(){
   const w=weekStart(sel);let o='<div class="seg" style="margin-top:16px"><button data-act="wk" data-v="-7">‹ Anterior</button><button data-act="wk" data-v="0">Esta semana</button><button data-act="wk" data-v="7">Siguiente ›</button></div><div class="list">';
   for(let i=0;i<7;i++){const f=addD(w,i),p=S.plan.find(r=>r.fecha===f),d=days[f]||{},dt=parse(f);
     const st=p&&p.hecho?'<span class="chip">Hecho · '+esc(num(p.hReal||0))+' h</span>':d.cerrado?'<span class="chip">Cerrado · '+esc(num(d.horas||0))+' h</span>':f<today()&&p&&p.hObj>0?'<span class="chip late" style="background:transparent;border:1px solid var(--coral)">Sin marcar</span>':'';
-    const nt=S.tests.filter(t=>t.fecha===f).length;
+    const nt=S.tests.filter(t=>tDia(t)===f).length;
     o+='<div class="day'+(f===today()?' hoy':'')+'" data-act="ir" data-v="'+f+'"><div class="d">'+dt.getDate()+'<small>'+DIAS[dt.getDay()].slice(0,3)+'</small></div><div><div class="t"><b>'+esc(p?p.man:'Sin plan')+'</b></div>'+(p?'<div class="s">'+esc(p.tar)+'</div><div class="s">'+esc(num(p.hObj))+' h objetivo'+(nt?' · '+nt+' test'+(nt>1?'s':''):'')+'</div>':'')+'<div style="margin-top:6px">'+st+'</div></div></div>'}
   return o+'</div>';
 }
 function rTests(){
-  const L=S.tests.filter(t=>filtroT==='todos'||(filtroT==='hechos'?tDone(t):!tDone(t)));
+  const L=S.tests.filter(t=>filtroT==='todos'||(filtroT==='hechos'?tDone(t):!tDone(t))).sort((x,y)=>(tDia(x)||'9')<(tDia(y)||'9')?-1:1);
   let o='<div class="seg" style="margin-top:16px">'+[['pend','Pendientes'],['hechos','Hechos'],['todos','Todos']].map(([k,l])=>'<button class="'+(filtroT===k?'on':'')+'" data-act="ft" data-v="'+k+'">'+l+'</button>').join('')+'</div>';
   let last=null;
-  for(const t of L){const g=t.fecha||'';if(g!==last){o+=(last!==null?'</div>':'')+'<h2>'+esc(g?largo(g):'Sin fecha')+(g&&g<today()&&!tDone(t)?' <span class="late">· atrasado</span>':'')+'</h2><div class="list">';last=g}
-    const on=tDone(t),n=tNota(t);o+='<div class="row'+(on?' done':'')+'"><span class="ck'+(on?' on':'')+'" aria-hidden="true"></span><div><div class="k">'+esc(t.materia)+'</div><div class="t">'+esc(t.test)+'</div><div class="s">'+esc(t.donde)+(t.notas?' · '+esc(t.notas):'')+'</div></div><span class="chip">'+esc(n||'—')+'</span></div>'}
+  for(const t of L){const g=tDia(t)||'';if(g!==last){o+=(last!==null?'</div>':'')+'<h2>'+esc(g?(g===today()?'Hoy':largo(g)):'Sin fecha')+'</h2><div class="list">';last=g}
+    const on=tDone(t),n=tNota(t),mov=!on&&ASIG[t.key]&&ASIG[t.key]!==t.fecha;o+='<div class="row'+(on?' done':'')+'"><span class="ck'+(on?' on':'')+'" aria-hidden="true"></span><div><div class="k">'+esc(t.materia)+(mov?' · <span class="late">recolocado, era del '+esc(corto(t.fecha))+'</span>':'')+'</div><div class="t">'+esc(t.test)+'</div><div class="s">'+esc(t.donde)+'</div></div><span class="chip">'+esc(n||'—')+'</span></div>'}
   return o+(last!==null?'</div>':'<p class="empty">Nada por aquí.</p>');
 }
 function rRepasos(){
-  return '<p class="s" style="margin-top:16px">Intervalos: 1, 3, 7, 14, 30 y 60 días. Marca el repaso en Hoy y esta noche avanzo el paso en la hoja.</p><div class="list">'+S.temas.map(r=>{const st=!r.proximo?'Sin empezar':r.proximo<today()?'Atrasado':r.proximo===today()?'Toca hoy':'El '+largo(r.proximo);
-    return '<div class="row"><span class="chip" style="width:44px;justify-content:center">'+esc(r.dominio||'–')+'</span><div><div class="k'+(r.proximo&&r.proximo<today()?' late':'')+'">'+esc(st)+' · paso '+esc(r.paso||1)+' · '+esc(r.bloque)+'</div><div class="t">'+esc(r.tema)+'</div>'+(r.notas?'<div class="s">'+esc(r.notas)+'</div>':'')+'</div><a class="lnk" href="'+PLAZA+'">Preguntas ›</a></div>'}).join('')+'</div>';
+  const L=S.temas.map(r=>({r,st:temaSt(r,'9999')})).sort((a,b)=>(a.st.proximo||'9')<(b.st.proximo||'9')?-1:1);
+  return '<p class="s" style="margin-top:16px">La curva del olvido: cada tema vuelve a los 1, 3, 7, 14, 30 y 60 días. Si lo dominas poco (1 o 2), vuelve a empezar al día siguiente. Los que tocan aparecen solos en Hoy.</p><div class="list">'+L.map(({r,st})=>{const t=today(),pr=st.proximo,lbl=!pr?'Sin empezar':pr<t?'Atrasado ('+corto(pr)+')':pr===t?'Toca hoy':'Vuelve el '+largo(pr);
+    return '<div class="row"><span class="chip" style="width:44px;justify-content:center" title="Dominio">'+esc(st.dominio||'–')+'</span><div><div class="k'+(pr&&pr<t?' late':'')+'">'+esc(lbl)+' · repaso '+esc(st.paso)+' de 6</div><div class="t">'+esc(r.tema)+'</div>'+(st.ultimo?'<div class="s">Último repaso: '+esc(largo(st.ultimo))+'</div>':'')+'</div><a class="lnk" href="'+PLAZA+'">Preguntas ›</a></div>'}).join('')+'</div>';
 }
 function rProgreso(){
   const hoy=today(),P=S.plan.filter(r=>r.fecha>=INICIO&&r.fecha<=hoy);
@@ -233,7 +270,7 @@ function rProgreso(){
 }
 function render(){
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
-  head();
+  ASIG=S.ok?reparto():{};head();
   let o='';
   if(S.err)o+='<div class="msg err">'+esc(S.err)+'<br><button class="btn pri" data-act="refresh">Reintentar</button>'+'</div>';
   if(!S.ok){$('#main').innerHTML=o||'<p class="empty" style="margin-top:20px">Cargando tu plan…</p>';return}
@@ -245,8 +282,8 @@ function render(){
 function registro(f){
   const p=S.plan.find(r=>r.fecha===f),d=days[f]||{},b=d.bloques||{},X=v=>v?'[x]':'[ ]';
   const h=d.horas!=null?d.horas:(p&&p.hReal)||0;
-  const ts=S.tests.filter(t=>t.fecha===f||(d.tests&&d.tests[t.key])||(t.fecha&&t.fecha>=INICIO&&t.fecha<f&&!tDone(t)));
-  const rs=S.temas.filter(r=>(r.proximo&&r.proximo<=f)||(d.repasos&&d.repasos[r.key]));
+  const ts=S.tests.filter(t=>tDia(t)===f||(d.tests&&d.tests[t.key]));
+  const rs=delDia(f).rep.map(x=>x.r);
   let s='[OPO-REGISTRO] '+f+' ('+largo(f)+')\nFECHA: '+f+'\nHORAS: '+num(h)+' (objetivo '+num(p?p.hObj:0)+')\n\nBLOQUES:\n';
   s+=bloques(p).map(([k,l,x])=>'- '+X(b[k])+' '+l+': '+x).join('\n')||'- (sin bloques en la hoja)';
   s+='\n\nTESTS:\n'+(ts.map(t=>{const m=(d.tests||{})[t.key]||{};return '- '+X(m.hecho||t.hecho)+' '+t.test+' | Nota: '+(m.nota||t.nota||'-')+' | Previsto: '+(t.fecha||'-')+' | '+t.materia}).join('\n')||'- (ninguno)');
@@ -275,6 +312,7 @@ document.addEventListener('click',e=>{
   else if(a==='prev'||a==='next'){sel=addD(sel,a==='prev'?-1:1);render();scrollTo(0,0)}
   else if(a==='bl')edit(sel,c=>{c.bloques=c.bloques||{};c.bloques[k]=!c.bloques[k]});
   else if(a==='h')edit(sel,c=>{const p=S.plan.find(r=>r.fecha===sel);const base=c.horas!=null?c.horas:(p&&p.hReal)||0;c.horas=Math.max(0,Math.min(16,base+(+v)))});
+  else if(a==='recb'){const[g,bk]=k.split('|');edit(g,c=>{c.bloques=c.bloques||{};c.bloques[bk]=true})}
   else if(a==='test'){const t=S.tests.find(x=>x.key===k);if(t&&t.hecho){toast('Ya está marcado en la hoja');return}edit(sel,c=>{c.tests=c.tests||{};const m=c.tests[k]||{test:t?t.test:k,previsto:t?t.fecha:''};m.hecho=!m.hecho;c.tests[k]=m})}
   else if(a==='rep'){const r=S.temas.find(x=>x.key===k);edit(sel,c=>{c.repasos=c.repasos||{};const m=c.repasos[k]||{tema:r?r.tema:k};m.hecho=!m.hecho;c.repasos[k]=m})}
   else if(a==='dom'){const r=S.temas.find(x=>x.key===k);edit(sel,c=>{c.repasos=c.repasos||{};const m=c.repasos[k]||{tema:r?r.tema:k};m.dominio=+v;c.repasos[k]=m})}
